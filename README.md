@@ -1,46 +1,73 @@
-# AI Project Infrastructure
+# AI Code Reviewer
 
-Reusable scaffolding for AI-assisted projects: rules, docs, and planning conventions that agents (and humans) follow, wired together from [AGENTS.md](AGENTS.md).
+AI-powered code review and quality dashboard. Submit code snippets or public GitHub links; get structured feedback on style, bugs, security, refactors, and tests.
 
-## Layout
+## Stack
 
-| Folder | Purpose |
+- **Web:** React + TypeScript + Vite + Monaco Editor
+- **API:** Node + TypeScript + Fastify + SQLite
+- **AI:** Anthropic (Claude)
+
+## Quick start
+
+### Prerequisites
+
+- Node.js 20+
+- [pnpm](https://pnpm.io/) 9+
+
+### Setup
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env
+# Add your ANTHROPIC_API_KEY to apps/api/.env
+# Or set MOCK_AI=true for mock findings without an API key
+# Restart the API after changing apps/api/.env (tsx watch does not reload .env)
+pnpm dev
+```
+
+- Web: http://localhost:5173
+- API: http://localhost:3001
+
+### Scripts
+
+| Command | Description |
 |---|---|
-| [.rule/](.rule/) | Required conventions agents must follow — coding, naming, security, testing, error handling, versioning, UI/style |
-| [.doc/](.doc/) | Living reference docs — architecture, glossary, product definition |
-| [.plan/](.plan/) | Backlog and task planning |
+| `pnpm dev` | Build shared package and start web + API |
+| `pnpm build` | Production build for all packages |
+| `pnpm test` | Run tests in all packages |
 
-## .rule
+## Project layout
 
-| File | Covers |
+| Path | Purpose |
 |---|---|
-| [coding-rules.md](.rule/coding-rules.md) | JS/TS coding conventions |
-| [naming-rules.md](.rule/naming-rules.md) | Naming conventions |
-| [database-rules.md](.rule/database-rules.md) | Schema, migrations, bootstrap |
-| [error-handling-rules.md](.rule/error-handling-rules.md) | Error shapes, logging, status codes |
-| [security-rules.md](.rule/security-rules.md) | Secrets, auth, input validation, dependencies |
-| [testing-rules.md](.rule/testing-rules.md) | Test coverage and design expectations |
-| [planning-rules.md](.rule/planning-rules.md) | Planning approach before implementation |
-| [versioning-rules.md](.rule/versioning-rules.md) | Versioning and release conventions |
-| [ui-rules.md](.rule/ui-rules.md) | UI-specific guidance |
-| [style-rules.md](.rule/style-rules.md) | CSS and styling conventions |
+| `apps/web` | React SPA — review submission, results, dashboard |
+| `apps/api` | REST API — validation, GitHub fetch, AI review, SQLite |
+| `packages/shared` | Zod schemas and shared TypeScript types |
+| `.doc/` | Product definition, architecture, glossary |
+| `.plan/` | Implementation plans |
 
-Rule files may cross-reference each other using `[[name]]` links.
+See [`.doc/architecture.md`](.doc/architecture.md) for data flow and [`.plan/001-2026-07-21-mvp.md`](.plan/001-2026-07-21-mvp.md) for the MVP plan.
 
-## .doc
+## Environment variables
 
-| File | Covers |
+**API** (`apps/api/.env`):
+
+| Variable | Description |
 |---|---|
-| [architecture.md](.doc/architecture.md) | Service boundaries, ownership, data flow, auth/org boundaries |
-| [glossary.md](.doc/glossary.md) | Canonical domain terms used across code, API, docs, and plans |
-| [product-definition.md](.doc/product-definition.md) | Product vision, target users, scope, success metrics |
+| `ANTHROPIC_API_KEY` | Anthropic API key (server-only) |
+| `ANTHROPIC_MODEL` | Default `claude-haiku-4-5` (see [Anthropic models](https://platform.claude.com/docs/en/about-claude/models/overview)) |
+| `DATABASE_PATH` | SQLite file path |
+| `MAX_CODE_BYTES` | Max submission size (default 32768) |
+| `MOCK_AI` | Set `true` to skip Anthropic and return mock findings |
+| `DASHBOARD_SCOPE` | `session` (default) or `global` |
 
-## .plan
+**Web** (`apps/web/.env` — optional):
 
-| File | Covers |
+| Variable | Description |
 |---|---|
-| [000-backlog.md](.plan/000-backlog.md) | Prioritized backlog of current and completed tasks |
+| `VITE_API_BASE_URL` | API origin (empty = use Vite proxy) |
 
-## How it fits together
+## Agent infrastructure
 
-[AGENTS.md](AGENTS.md) is the entry point: it tells agents which `.rule` file governs each area of work, and where to find `.doc` references and `.plan` backlog state. Update the relevant file when its underlying convention or reference changes — see each file's own update triggers.
+This repo also includes reusable agent scaffolding. See [AGENTS.md](AGENTS.md), [`.rule/`](.rule/), and [`.doc/`](.doc/).

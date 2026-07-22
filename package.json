@@ -1,0 +1,14 @@
+{
+  "name": "ai-code-reviewer",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @ai-code-reviewer/shared build && pnpm --parallel --filter @ai-code-reviewer/api --filter @ai-code-reviewer/web dev",
+    "build": "pnpm --filter @ai-code-reviewer/shared build && pnpm --filter @ai-code-reviewer/api build && pnpm --filter @ai-code-reviewer/web build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.0"
+}
