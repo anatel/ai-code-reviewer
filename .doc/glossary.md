@@ -7,6 +7,9 @@
 - **Review submission**: A developer-provided code snippet or GitHub link sent for AI review.
 - **Code snippet**: Pasted source code submitted without a repository link.
 - **GitHub link**: A URL to a GitHub file, pull request, or repository path used as review input.
+- **GitHub OAuth connection**: A user-authorized link between their GitHub account and the app, granting scoped access to selected repositories.
+- **Connected repository**: A GitHub repo the user has explicitly authorized the app to access via OAuth (or GitHub App installation).
+- **PR review comment**: A structured finding posted on a GitHub pull request, attributed to **AI Reviewer** when using a GitHub App or bot identity.
 - **AI review agent**: The system that analyzes a review submission and produces structured findings.
 - **Style review**: Feedback on conventions, readability, and consistency.
 - **Bug detection**: Identification of likely logic errors, edge-case failures, and defective behavior.

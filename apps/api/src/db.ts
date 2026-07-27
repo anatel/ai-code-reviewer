@@ -18,4 +18,19 @@ db.exec('PRAGMA foreign_keys = ON')
 const schema = readFileSync(schemaPath, 'utf-8')
 db.exec(schema)
 
+function columnExists(table: string, column: string): boolean {
+  const rows = db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all() as { name: string }[]
+  return rows.some((row) => row.name === column)
+}
+
+if (!columnExists('review_submission', 'github_repo_full_name')) {
+  db.exec(`ALTER TABLE review_submission ADD COLUMN github_repo_full_name TEXT`)
+}
+
+if (!columnExists('review_submission', 'github_pr_number')) {
+  db.exec(`ALTER TABLE review_submission ADD COLUMN github_pr_number INTEGER`)
+}
+
 export type Db = DatabaseSync

@@ -37,3 +37,15 @@ export class AiReviewError extends AppError {
     super('AI_REVIEW_ERROR', message, 502)
   }
 }
+
+export class UnauthorizedError extends AppError {
+  constructor(message = 'GitHub connection required') {
+    super('UNAUTHORIZED', message, 401)
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message: string, code = 'FORBIDDEN') {
+    super(code, message, 403)
+  }
+}

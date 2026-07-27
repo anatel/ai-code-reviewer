@@ -45,7 +45,13 @@ describe('POST /api/review', () => {
   it('creates a review with findings', async () => {
     const reviewService = new ReviewService(db, new StubAiAgent())
     const dashboardService = new DashboardService(db)
-    const app = await buildApp(reviewService, dashboardService, db)
+    const app = await buildApp(
+      {
+        reviewService,
+        dashboardService,
+      },
+      db
+    )
 
     const response = await app.inject({
       method: 'POST',
@@ -73,7 +79,13 @@ describe('POST /api/review', () => {
   it('returns 400 without session header', async () => {
     const reviewService = new ReviewService(db, new StubAiAgent())
     const dashboardService = new DashboardService(db)
-    const app = await buildApp(reviewService, dashboardService, db)
+    const app = await buildApp(
+      {
+        reviewService,
+        dashboardService,
+      },
+      db
+    )
 
     const response = await app.inject({
       method: 'POST',

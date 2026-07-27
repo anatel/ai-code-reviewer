@@ -1,8 +1,12 @@
 import {
   CLIENT_SESSION_HEADER,
+  type AuthMeResponse,
   type CreateReviewRequest,
   type DashboardReviewsResponse,
   type DashboardSummary,
+  type GithubAppInstallUrlResponse,
+  type GithubReposResponse,
+  type PostReviewToPrResponse,
   type ReviewResponse,
 } from '@ai-code-reviewer/shared'
 import { getClientSessionId } from './session'
@@ -31,6 +35,7 @@ async function request<T>(
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
+    credentials: 'include',
   })
 
   if (!response.ok) {
@@ -53,6 +58,34 @@ export const api = {
 
   getReview(id: string) {
     return request<ReviewResponse>(`/api/review/${id}`)
+  },
+
+  postReviewToPr(id: string, force = false) {
+    const query = force ? '?force=true' : ''
+    return request<PostReviewToPrResponse>(
+      `/api/review/${id}/post-to-pr${query}`,
+      { method: 'POST' }
+    )
+  },
+
+  getAuthMe() {
+    return request<AuthMeResponse>('/api/auth/me')
+  },
+
+  logoutGithub() {
+    return request<{ disconnected: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    })
+  },
+
+  getGithubRepos(page = 1) {
+    return request<GithubReposResponse>(`/api/github/repos?page=${page}`)
+  },
+
+  getGithubAppInstallUrl(repo: string) {
+    return request<GithubAppInstallUrlResponse>(
+      `/api/github/app/install-url?repo=${encodeURIComponent(repo)}`
+    )
   },
 
   getDashboardSummary() {
