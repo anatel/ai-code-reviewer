@@ -13,6 +13,7 @@
   "dependencies": {
     "@ai-code-reviewer/shared": "workspace:*",
     "@anthropic-ai/sdk": "^0.39.0",
+    "@fastify/cookie": "^11.0.2",
     "@fastify/cors": "^10.0.2",
     "@fastify/rate-limit": "^10.2.2",
     "dotenv": "^16.4.7",

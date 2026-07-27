@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { MessageSquare } from 'lucide-react'
 import type { ReviewResponse } from '@ai-code-reviewer/shared'
 import { api } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
 import { FindingList } from '../components/FindingList'
 
 export function ReviewPage() {
   const { id } = useParams<{ id: string }>()
+  const { auth, enabled } = useAuth()
   const [review, setReview] = useState<ReviewResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [posting, setPosting] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -22,6 +26,22 @@ export function ReviewPage() {
       })
       .finally(() => setLoading(false))
   }, [id])
+
+  async function handlePostToPr() {
+    if (!id || !review) return
+    setPosting(true)
+    try {
+      const result = await api.postReviewToPr(id)
+      toast.success(result.message)
+      setReview({ ...review, prCommentPosted: true })
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to post review to PR'
+      )
+    } finally {
+      setPosting(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -41,6 +61,13 @@ export function ReviewPage() {
     )
   }
 
+  const canPostToPr =
+    enabled &&
+    auth.connected &&
+    review.sourceType === 'github_pr' &&
+    review.status === 'completed' &&
+    !review.prCommentPosted
+
   return (
     <div>
       <div style={{ marginBottom: '1.5rem' }}>
@@ -51,9 +78,39 @@ export function ReviewPage() {
           {review.sourceLabel ?? 'Code Review'}
         </h1>
         <p style={{ color: 'var(--muted)', margin: 0 }}>
-          {review.sourceType} · {review.language ?? 'auto'} ·{' '}
+          {review.sourceType}
+          {review.githubRepoFullName && review.githubPrNumber
+            ? ` · ${review.githubRepoFullName}#${review.githubPrNumber}`
+            : ''}{' '}
+          · {review.language ?? 'auto'} ·{' '}
           {new Date(review.createdAt).toLocaleString()} · {review.status}
         </p>
+        {canPostToPr && (
+          <button
+            type="button"
+            className="btn"
+            style={{ marginTop: '1rem' }}
+            disabled={posting}
+            onClick={() => void handlePostToPr()}
+          >
+            {posting ? (
+              <>
+                <span className="spinner" style={{ width: 16, height: 16 }} />
+                Posting…
+              </>
+            ) : (
+              <>
+                <MessageSquare size={16} />
+                Post review to PR as AI Reviewer
+              </>
+            )}
+          </button>
+        )}
+        {review.prCommentPosted && (
+          <p style={{ marginTop: '1rem', color: 'var(--muted)' }}>
+            Review comments were posted to the pull request.
+          </p>
+        )}
       </div>
 
       {review.status === 'failed' && (

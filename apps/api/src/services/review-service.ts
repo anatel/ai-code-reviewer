@@ -9,15 +9,21 @@ import type {
 import { buildReviewSummary } from '@ai-code-reviewer/shared'
 import type { Db } from '../db.js'
 import { config } from '../config.js'
+import type { GithubSessionPayload } from '../lib/github-session-cookie.js'
 import {
   AiReviewError,
   AppError,
+  ForbiddenError,
   GithubFetchError,
   NotFoundError,
+  UnauthorizedError,
   ValidationError,
 } from '../lib/errors.js'
 import type { AiReviewAgent } from './ai-review-agent.js'
 import { PublicGitHubFetcher } from './public-github-fetcher.js'
+import type { AuthenticatedGithubFetcher } from './authenticated-github-fetcher.js'
+import type { GitHubAppService } from './github-app-service.js'
+import type { PrCommentService } from './pr-comment-service.js'
 
 interface SubmissionRow {
   id: string
@@ -26,6 +32,8 @@ interface SubmissionRow {
   source_label: string | null
   language: string | null
   github_url: string | null
+  github_repo_full_name: string | null
+  github_pr_number: number | null
   code_content: string
   created_at: string
 }
@@ -57,16 +65,23 @@ export class ReviewService {
   constructor(
     private readonly db: Db,
     private readonly aiAgent: AiReviewAgent,
-    private readonly githubFetcher = new PublicGitHubFetcher()
+    private readonly githubFetcher = new PublicGitHubFetcher(),
+    private readonly authenticatedGithubFetcher?: AuthenticatedGithubFetcher,
+    private readonly githubAppService?: GitHubAppService,
+    private readonly prCommentService?: PrCommentService
   ) {}
 
   async createReview(
     clientSessionId: string,
-    request: CreateReviewRequest
+    request: CreateReviewRequest,
+    githubSession?: GithubSessionPayload | null
   ): Promise<ReviewResponse> {
     let code = request.code?.trim() ?? ''
     let sourceLabel = request.sourceLabel ?? null
     const language = request.language ?? null
+    let githubUrl = request.githubUrl ?? null
+    let githubRepoFullName: string | null = null
+    let githubPrNumber: number | null = null
 
     if (request.sourceType === 'github') {
       if (!config.enableGithubLinks) {
@@ -77,6 +92,40 @@ export class ReviewService {
       )
       code = fetched.code
       sourceLabel = fetched.sourceLabel
+    }
+
+    if (request.sourceType === 'github_pr') {
+      if (!config.enableGithubOauth) {
+        throw new ValidationError('GitHub PR reviews are disabled')
+      }
+      if (!githubSession) {
+        throw new UnauthorizedError('Connect GitHub to review pull requests')
+      }
+      if (!this.authenticatedGithubFetcher || !this.githubAppService) {
+        throw new ValidationError('GitHub PR reviews are not configured')
+      }
+
+      const fetched = await this.authenticatedGithubFetcher.fetchPrDiff(
+        request.githubPrUrl!,
+        githubSession
+      )
+
+      const appInstalled = await this.githubAppService.isAppInstalledOnRepo(
+        fetched.repoFullName,
+        githubSession.accessToken
+      )
+      if (!appInstalled) {
+        throw new ForbiddenError(
+          'AI Reviewer GitHub App is not installed on this repository. Install the app before reviewing pull requests.',
+          'GITHUB_APP_NOT_INSTALLED'
+        )
+      }
+
+      code = fetched.code
+      sourceLabel = fetched.sourceLabel
+      githubUrl = request.githubPrUrl ?? null
+      githubRepoFullName = fetched.repoFullName
+      githubPrNumber = fetched.pullNumber
     }
 
     const codeBytes = Buffer.byteLength(code, 'utf8')
@@ -96,15 +145,18 @@ export class ReviewService {
 
     this.db.prepare(`
       INSERT INTO review_submission (
-        id, client_session_id, source_type, source_label, language, github_url, code_content, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        id, client_session_id, source_type, source_label, language,
+        github_url, github_repo_full_name, github_pr_number, code_content, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       submissionId,
       clientSessionId,
       request.sourceType,
       sourceLabel,
       language,
-      request.githubUrl ?? null,
+      githubUrl,
+      githubRepoFullName,
+      githubPrNumber,
       code,
       now
     )
@@ -175,7 +227,10 @@ export class ReviewService {
         language,
         now,
         findings,
-        aiResult.summary
+        aiResult.summary,
+        undefined,
+        githubRepoFullName,
+        githubPrNumber
       )
     } catch (error) {
       const errorMessage =
@@ -191,12 +246,69 @@ export class ReviewService {
         )
         .run('failed', errorMessage, new Date().toISOString(), reviewRunId)
 
-      if (error instanceof GithubFetchError || error instanceof ValidationError) {
+      if (
+        error instanceof GithubFetchError ||
+        error instanceof ValidationError ||
+        error instanceof UnauthorizedError ||
+        error instanceof ForbiddenError
+      ) {
         throw error
       }
 
       throw new AiReviewError(errorMessage)
     }
+  }
+
+  async postReviewToPr(
+    reviewId: string,
+    clientSessionId: string,
+    force = false
+  ) {
+    if (!this.prCommentService) {
+      throw new ValidationError('PR commenting is not configured')
+    }
+
+    const submission = this.db
+      .prepare(`SELECT * FROM review_submission WHERE id = ?`)
+      .get(reviewId) as SubmissionRow | undefined
+
+    if (!submission || submission.client_session_id !== clientSessionId) {
+      throw new NotFoundError('Review not found')
+    }
+
+    if (submission.source_type !== 'github_pr') {
+      throw new ValidationError('Only GitHub PR reviews can be posted to a pull request')
+    }
+
+    if (!submission.github_repo_full_name || !submission.github_pr_number) {
+      throw new ValidationError('Review is missing pull request metadata')
+    }
+
+    const run = this.db
+      .prepare(
+        `SELECT * FROM review_run WHERE submission_id = ? ORDER BY started_at DESC LIMIT 1`
+      )
+      .get(reviewId) as ReviewRunRow | undefined
+
+    if (!run || run.status !== 'completed') {
+      throw new ValidationError('Review must be completed before posting to PR')
+    }
+
+    const findingRows = this.db
+      .prepare(`SELECT * FROM finding WHERE review_run_id = ?`)
+      .all(run.id) as unknown as FindingRow[]
+
+    const findings = findingRows.map((row) => this.mapFinding(row))
+
+    return this.prCommentService.postReviewToPr(
+      run.id,
+      submission.github_repo_full_name,
+      submission.github_pr_number,
+      findings,
+      run.ai_summary,
+      extractPrimaryFilePath(submission.code_content),
+      force
+    )
   }
 
   getReview(reviewId: string, clientSessionId: string): ReviewResponse {
@@ -227,6 +339,13 @@ export class ReviewService {
       .all(run.id) as unknown as FindingRow[]
 
     const findings = findingRows.map((row) => this.mapFinding(row))
+    const prCommentPosted = Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM pr_comment_post WHERE review_run_id = ? AND status = 'posted'`
+        )
+        .get(run.id)
+    )
 
     return this.buildResponse(
       submission.id,
@@ -238,7 +357,10 @@ export class ReviewService {
       submission.created_at,
       findings,
       run.ai_summary ?? undefined,
-      run.error_message ?? undefined
+      run.error_message ?? undefined,
+      submission.github_repo_full_name,
+      submission.github_pr_number,
+      prCommentPosted
     )
   }
 
@@ -265,7 +387,10 @@ export class ReviewService {
     createdAt: string,
     findings: Finding[],
     aiSummary?: string,
-    errorMessage?: string
+    errorMessage?: string,
+    githubRepoFullName?: string | null,
+    githubPrNumber?: number | null,
+    prCommentPosted?: boolean
   ): ReviewResponse {
     return {
       reviewId,
@@ -278,6 +403,14 @@ export class ReviewService {
       summary: buildReviewSummary(findings),
       aiSummary,
       errorMessage,
+      githubRepoFullName: githubRepoFullName ?? null,
+      githubPrNumber: githubPrNumber ?? null,
+      prCommentPosted,
     }
   }
+}
+
+function extractPrimaryFilePath(code: string): string | undefined {
+  const match = code.match(/^### File: (.+)$/m)
+  return match?.[1]
 }

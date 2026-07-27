@@ -38,6 +38,7 @@ export const CreateReviewRequestSchema = z
     sourceLabel: z.string().max(255).optional(),
     code: z.string().optional(),
     githubUrl: z.string().url().optional(),
+    githubPrUrl: z.string().url().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.sourceType === 'snippet') {
@@ -63,6 +64,13 @@ export const CreateReviewRequestSchema = z
         path: ['githubUrl'],
       })
     }
+    if (data.sourceType === 'github_pr' && !data.githubPrUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'GitHub PR URL is required for github_pr submissions',
+        path: ['githubPrUrl'],
+      })
+    }
   })
 
 export const ReviewSummarySchema = z.object({
@@ -82,6 +90,9 @@ export const ReviewResponseSchema = z.object({
   findings: z.array(FindingSchema),
   createdAt: z.string(),
   errorMessage: z.string().optional(),
+  githubRepoFullName: z.string().nullable().optional(),
+  githubPrNumber: z.number().int().positive().nullable().optional(),
+  prCommentPosted: z.boolean().optional(),
 })
 
 export const DashboardSummarySchema = z.object({
@@ -119,6 +130,40 @@ export const DashboardReviewsResponseSchema = z.object({
   total: z.number().int().nonnegative(),
 })
 
+export const AuthMeResponseSchema = z.object({
+  connected: z.boolean(),
+  githubLogin: z.string().optional(),
+  avatarUrl: z.string().url().optional(),
+  connectedAt: z.string().optional(),
+})
+
+export const GithubRepoSchema = z.object({
+  id: z.number(),
+  fullName: z.string(),
+  name: z.string(),
+  owner: z.string(),
+  private: z.boolean(),
+  htmlUrl: z.string().url(),
+  appInstalled: z.boolean(),
+})
+
+export const GithubReposResponseSchema = z.object({
+  items: z.array(GithubRepoSchema),
+  page: z.number().int().positive(),
+  hasMore: z.boolean(),
+})
+
+export const GithubAppInstallUrlResponseSchema = z.object({
+  installUrl: z.string().url(),
+  appInstalled: z.boolean(),
+})
+
+export const PostReviewToPrResponseSchema = z.object({
+  posted: z.boolean(),
+  githubReviewId: z.number().optional(),
+  message: z.string(),
+})
+
 export type FindingCategory = z.infer<typeof FindingCategorySchema>
 export type FindingSeverity = z.infer<typeof FindingSeveritySchema>
 export type SourceType = z.infer<typeof SourceTypeSchema>
@@ -132,3 +177,8 @@ export type ReviewResponse = z.infer<typeof ReviewResponseSchema>
 export type DashboardSummary = z.infer<typeof DashboardSummarySchema>
 export type DashboardReviewItem = z.infer<typeof DashboardReviewItemSchema>
 export type DashboardReviewsResponse = z.infer<typeof DashboardReviewsResponseSchema>
+export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>
+export type GithubRepo = z.infer<typeof GithubRepoSchema>
+export type GithubReposResponse = z.infer<typeof GithubReposResponseSchema>
+export type GithubAppInstallUrlResponse = z.infer<typeof GithubAppInstallUrlResponseSchema>
+export type PostReviewToPrResponse = z.infer<typeof PostReviewToPrResponseSchema>

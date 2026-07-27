@@ -14,7 +14,7 @@ export const FINDING_SEVERITIES = [
   'critical',
 ] as const
 
-export const SOURCE_TYPES = ['snippet', 'github'] as const
+export const SOURCE_TYPES = ['snippet', 'github', 'github_pr'] as const
 
 export const REVIEW_STATUSES = [
   'pending',
@@ -28,6 +28,9 @@ export const SUPPORTED_LANGUAGES = [
   'javascript',
   'python',
 ] as const
+
+export const GITHUB_SESSION_COOKIE = 'github_session'
+export const GITHUB_OAUTH_STATE_COOKIE = 'github_oauth_state'
 
 export const CLIENT_SESSION_HEADER = 'x-client-session-id'
 
